@@ -11,6 +11,13 @@ def extract_numbers(s: str) -> List[str]:
     return re.findall(r"\d[\d,\.]*", s)
 
 
+def extract_numeric_claims(text: str) -> List[str]:
+    # Retain metric notation so, for example, 20 cannot become 20%.
+    pattern = r"[$€£]?[-+−]?\d+(?:,\d{3})*(?:\.\d+)?(?:[kKmMbB](?![A-Za-z])|\s?[%×]|[xX](?![A-Za-z]))?\+?"
+    return [claim.replace(",", "").replace(" ", "").lower().replace("×", "x")
+            for claim in re.findall(pattern, text)]
+
+
 def has_numbers(s: str) -> bool:
     return bool(extract_numbers(s))
 
