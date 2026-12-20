@@ -5,9 +5,9 @@ A CLI tool for analyzing and improving resume bullets. Bulletly evaluates your b
 ## Features
 
 - **Instant Assessment**: Get immediate feedback on bullet strength
-- **Smart Suggestions**: Groq-powered rewrites that preserve truth and metrics
+- **Smart Suggestions**: Groq-powered rewrites with checks for changed numeric claims
 - **Interactive Mode**: Simple conversation-style interface—just type bullets and get results
-- **No Hallucinations**: Never invents metrics or false claims
+- **Numeric review**: Rejects suggestions that add, remove, or change recognized numeric claims. Check that the wording still reflects your work.
 - **Local Testing**: `--dry-run` mode for offline testing without an API key
 
 ## Quick Start
@@ -15,24 +15,10 @@ A CLI tool for analyzing and improving resume bullets. Bulletly evaluates your b
 Just run the tool and start entering bullets:
 
 ```bash
-python -m resume_bullet_rewriter
+python -m bulletly
 ```
 
-Then paste bullets one at a time and get instant feedback:
-
-```
-Enter a resume bullet (or 'quit' to exit): Built ETL pipeline to process 10M records
-[Rating] needs_improvement
-[Feedback] Lacks outcome impact
-[Suggestions]
-- Reduced data processing time by 40% with optimized ETL pipeline
-- Architected scalable ETL system handling 10M+ daily records with 99.9% uptime
-
-Enter a resume bullet (or 'quit' to exit): Led team of 5 engineers
-[Rating] good
-[Feedback] Clear scope and impact
-[Done!]
-```
+Paste one bullet at a time. With `--dry-run`, Bulletly uses local critique and conservative cleanup. When more context is needed, it asks a question so you can supply a verifiable outcome.
 
 ## Setup
 
@@ -62,13 +48,13 @@ Get a free API key at [console.groq.com](https://console.groq.com)
 With a specific role:
 
 ```bash
-python -m resume_bullet_rewriter --role "Senior Engineer"
+python -m bulletly --role "Senior Engineer"
 ```
 
 Offline testing:
 
 ```bash
-python -m resume_bullet_rewriter --dry-run
+python -m bulletly --dry-run
 ```
 
 ## Development

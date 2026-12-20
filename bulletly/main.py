@@ -1,5 +1,7 @@
 import json
 import os
+import re
+from collections import Counter
 from typing import List
 
 from .prompts import build_messages
@@ -10,7 +12,7 @@ from .utils import (
     quick_critique,
     has_numbers,
     needs_clarifying_questions,
-    extract_numbers,
+    extract_numeric_claims,
 )
 
 
@@ -19,21 +21,34 @@ DEFAULT_MODEL = "llama-3.3-70b-versatile"
 
 def dry_run_suggestions(bullet: str) -> List[str]:
     """Generate deterministic suggestions without API calls."""
-    import re
-    verbs = ["Improved", "Engineered", "Optimized", "Delivered"]
-    # Only use numeric impacts if original has numbers (don't invent metrics)
-    has_numbers = bool(re.search(r"\d", bullet))
-    if has_numbers:
-        impacts = ["by 30%", "resulting in better outcomes", "with measurable impact"]
-    else:
-        impacts = ["resulting in better outcomes", "with measurable impact", "increasing efficiency"]
-    
-    suggestions = [
-        f"{verbs[0]} {bullet.lower()} {impacts[0]}",
-        f"{verbs[1]} {bullet.lower()} {impacts[1]}",
-        f"{verbs[2]} {bullet.lower()} {impacts[2]}",
-    ]
-    return suggestions[:2]
+    tidy = " ".join(bullet.split())
+    tidy = re.sub(r"\b(?:robust|world-class)\s+", "", tidy, flags=re.I)
+    return [tidy] if tidy and tidy != bullet else []
+
+
+def supported_suggestions(content: str, original: str) -> List[str]:
+    """Parse rewrites and discard any that change the source's numeric tokens."""
+    try:
+        payload = json.loads(content)
+    except (ValueError, TypeError):
+        return []
+    if isinstance(payload, dict):
+        payload = payload.get("variants", payload.get("suggestions"))
+    if not isinstance(payload, list):
+        return []
+
+    required = Counter(extract_numeric_claims(original))
+    result = []
+    for item in payload:
+        text = item.get("text") if isinstance(item, dict) else item
+        if not isinstance(text, str):
+            continue
+        text = text.strip()
+        if text and text not in result and Counter(extract_numeric_claims(text)) == required:
+            result.append(text)
+        if len(result) == 2:
+            break
+    return result
 
 
 def call_groq_api(messages, model, temperature, max_tokens):
@@ -85,21 +100,15 @@ def assess_bullet(bullet: str, role: str = "", dry_run: bool = False) -> BulletF
             suggestions = dry_run_suggestions(sanitized)
         else:
             try:
-                messages = build_messages(sanitized, role, "", "impact", "neutral", False, 2)
+                messages = build_messages(sanitized, role, "", "impact", "neutral", True, 2)
                 content = call_groq_api(messages, DEFAULT_MODEL, 0.4, 700)
-                try:
-                    parsed = json.loads(content)
-                    if isinstance(parsed, dict) and "suggestions" in parsed:
-                        suggestions = parsed["suggestions"][:2]
-                    elif isinstance(parsed, list):
-                        suggestions = parsed[:2]
-                except Exception:
-                    suggestions = [line.strip("\n \t\r- ") for line in content.splitlines() if line.strip()][:2]
-                
-                if not suggestions:
-                    suggestions = dry_run_suggestions(sanitized)
+                suggestions = supported_suggestions(content, sanitized)
             except Exception:
+                suggestions = []
+            if not suggestions:
                 suggestions = dry_run_suggestions(sanitized)
+        if not suggestions and not clarifying:
+            clarifying = ["Which part did you own, and what outcome can you substantiate?"]
     
     feedback = (
         "concise and specific"
@@ -119,7 +128,7 @@ def assess_bullet(bullet: str, role: str = "", dry_run: bool = False) -> BulletF
         },
     )
     
-    validate_feedback(fb, 2, False, has_numbers(orig))
+    validate_feedback(fb, 2, True, has_numbers(sanitized))
     return fb
 
 

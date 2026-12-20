@@ -1,5 +1,8 @@
+from collections import Counter
 from dataclasses import dataclass, asdict
 from typing import List, Dict, Any
+
+from .utils import extract_numeric_claims
 
 @dataclass
 class BulletFeedback:
@@ -20,13 +23,8 @@ def validate_feedback(obj: BulletFeedback, n_expected: int, keep_metrics: bool, 
     assert isinstance(obj.feedback, str)
     assert isinstance(obj.clarifying_questions, list)
     assert isinstance(obj.suggestions, list)
-    if obj.verdict == "needs_improvement":
-        assert len(obj.suggestions) == n_expected, f"Expected {n_expected} suggestions, got {len(obj.suggestions)}"
-    # If keep_metrics and original has numbers, ensure numbers preserved in at least one suggestion
-    if keep_metrics and original_has_numbers:
-        import re
-
-        orig_nums = re.findall(r"\d[\d,\.]*", obj.original)
-        all_text = " ".join(obj.suggestions)
-        for num in orig_nums:
-            assert num in all_text, f"Expected number {num} to be preserved"
+    assert len(obj.suggestions) <= n_expected
+    if keep_metrics:
+        expected = Counter(extract_numeric_claims(obj.original)) if original_has_numbers else Counter()
+        for suggestion in obj.suggestions:
+            assert Counter(extract_numeric_claims(suggestion)) == expected, "A suggestion changed numeric claims"
